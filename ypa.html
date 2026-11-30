@@ -131,7 +131,24 @@ body.practicing .nav-bar{display:none;}
 .sheet-hint{font-size:11px;color:var(--text3);margin-bottom:.5rem;}
 .sheet-wrap{overflow:auto;border:0.5px solid var(--border);border-radius:var(--radius);margin-bottom:.8rem;background:#fff;-webkit-overflow-scrolling:touch;}
 .sheet-wrap img{display:block;width:100%;height:auto;cursor:zoom-in;}
-.sheet-wrap.zoomed img{width:220%;max-width:none;cursor:zoom-out;}
+.sheet-wrap img{cursor:zoom-in;}
+body.practicing{max-width:1100px;}
+body.practicing .done-bar{max-width:1100px;}
+.sheet-pages{display:grid;grid-template-columns:1fr;gap:.8rem;}
+.sheet-pages .sheet-wrap{margin-bottom:0;}
+
+/* FULL-SCREEN PAGE VIEWER (pinch to zoom) */
+.viewer{position:fixed;top:0;left:0;right:0;bottom:0;background:#1b1b1b;z-index:400;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden;}
+.viewer-stage{position:absolute;top:0;left:0;right:0;bottom:0;overflow:hidden;touch-action:none;}
+.viewer-stage img{position:absolute;top:0;left:0;transform-origin:0 0;background:#fff;max-width:none;will-change:transform;-webkit-user-drag:none;pointer-events:none;}
+.viewer-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top));background:linear-gradient(rgba(0,0,0,.65),rgba(0,0,0,0));transition:opacity .2s;}
+.viewer-clock{font-size:17px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums;background:rgba(8,80,65,.85);border-radius:16px;padding:5px 12px;}
+.viewer-page{flex:1;text-align:center;color:#fff;font-size:14px;font-weight:600;text-shadow:0 1px 3px #000;}
+.viewer-close{background:rgba(255,255,255,.92);color:#111;border:none;border-radius:18px;padding:9px 16px;font-size:15px;font-weight:700;cursor:pointer;}
+.viewer-nav{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:64px;border:none;border-radius:12px;background:rgba(0,0,0,.45);color:#fff;font-size:30px;cursor:pointer;transition:opacity .2s;}
+.viewer-nav.prev{left:8px;} .viewer-nav.next{right:8px;}
+.viewer-hint{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);color:#fff;font-size:13px;padding:8px 14px;border-radius:18px;white-space:nowrap;transition:opacity .6s;pointer-events:none;}
+.viewer.chrome-off .viewer-top,.viewer.chrome-off .viewer-nav{opacity:0;pointer-events:none;}
 .sheet-loading{padding:2rem;text-align:center;color:#999;font-size:13px;}
 
 .done-bar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;display:flex;gap:10px;padding:10px 12px;padding-bottom:calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:0.5px solid var(--border);z-index:40;}
@@ -350,7 +367,7 @@ textarea{resize:vertical;min-height:90px;font-family:'Menlo','Courier New',monos
     <div style="height:1rem;"></div>
     <p class="sec-title" style="padding:0;margin-bottom:.85rem;">practice history</p>
     <div id="history-list"></div>
-    <div class="version-tag">YPA version 2.0</div>
+    <div class="version-tag">YPA version 2.1</div>
   </div>
 </div>
 
@@ -382,6 +399,19 @@ textarea{resize:vertical;min-height:90px;font-family:'Menlo','Courier New',monos
   </div>
 </div>
 
+<!-- FULL-SCREEN PAGE VIEWER -->
+<div class="viewer" id="viewer" style="display:none;">
+  <div class="viewer-stage" id="viewer-stage"><img id="viewer-img" alt="Sheet page"/></div>
+  <div class="viewer-top">
+    <span class="viewer-clock" id="viewer-clock">0:00</span>
+    <span class="viewer-page" id="viewer-page">Page 1 of 1</span>
+    <button class="viewer-close" onclick="closeViewer()">Done</button>
+  </div>
+  <button class="viewer-nav prev" id="viewer-prev" onclick="viewerStep(-1)" aria-label="Previous page">‹</button>
+  <button class="viewer-nav next" id="viewer-next" onclick="viewerStep(1)" aria-label="Next page">›</button>
+  <div class="viewer-hint" id="viewer-hint">Pinch to zoom · double-tap to zoom · swipe for next page</div>
+</div>
+
 <!-- RESUME OVERLAY -->
 <div class="timeup-overlay" id="resume-overlay" style="display:none;">
   <div class="timeup-card">
@@ -402,7 +432,7 @@ textarea{resize:vertical;min-height:90px;font-family:'Menlo','Courier New',monos
 </nav>
 
 <script>
-const APP_VERSION = '2.0';
+const APP_VERSION = '2.1';
 const MEDALS = [
   {id:'first', icon:'🎸', name:'First note',   check:s=>s.totalSessions>=1,   desc:'Complete your first session'},
   {id:'week',  icon:'🔥', name:'Week streak',  check:s=>s.streak>=7,           desc:'7 days in a row'},
@@ -736,8 +766,8 @@ function renderSheet(item, el) {
       <button class="${mode==='text'?'on':''}" onclick="setView('${item.id}','text')">Text</button></div>`;
   }
   if (mode==='sheet' && pics.length) {
-    html += `<div class="sheet-hint">Tap a page to zoom in. Tap again to zoom out.</div>`;
-    html += pics.map((id,i)=>`<div class="sheet-wrap" onclick="this.classList.toggle('zoomed')"><div class="sheet-loading" id="ld-${id}">Loading page ${i+1}…</div></div>`).join('');
+    html += `<div class="sheet-hint">Tap a page to open it full screen, then pinch to zoom.</div>`;
+    html += '<div class="sheet-pages">' + pics.map((id,i)=>`<div class="sheet-wrap" onclick="openViewer('${item.id}',${i})"><div class="sheet-loading" id="ld-${id}">Loading page ${i+1}…</div></div>`).join('') + '</div>';
     el.innerHTML = html;
     const wraps = el.querySelectorAll('.sheet-wrap');
     pics.forEach(async (id,i)=>{
@@ -829,6 +859,8 @@ function updateTimerDisplay() {
   box.classList.toggle('hidden-time', !!state.hideTimer);
   document.getElementById('timer-display').textContent = state.hideTimer ? '♪ in the flow' : fmtTime(session.elapsed);
   document.getElementById('timer-label').textContent = state.hideTimer ? 'tap to show the clock' : 'tap to hide the clock';
+  const vc = document.getElementById('viewer-clock');
+  if (vc) { vc.textContent = state.hideTimer ? '♪' : fmtTime(session.elapsed); vc.style.display = session.items.length ? '' : 'none'; }
 }
 function toggleTimerVisible(){ state.hideTimer = !state.hideTimer; saveState(); updateTimerDisplay(); }
 function togglePause() {
@@ -909,6 +941,156 @@ function endSession() {
     document.getElementById('medal-banner').style.display = 'none';
   }, 10000);
 }
+
+// ── FULL-SCREEN VIEWER: pinch to zoom, drag to move, swipe for pages ──
+const VW = { pics:[], i:0, s:1, x:0, y:0, W:1, H:1, fitW:1, fitAll:1, ptrs:new Map(),
+  pinch:null, drag:null, lastTap:0, lastTapX:0, lastTapY:0, tapTimer:null, raf:0 };
+
+async function openViewer(itemId, index){
+  const item = findItem(itemId);
+  if (!item || !(item.pics||[]).length) return;
+  VW.pics = item.pics; VW.i = index||0;
+  const v = document.getElementById('viewer');
+  v.style.display = 'block'; v.classList.remove('chrome-off');
+  const hint = document.getElementById('viewer-hint');
+  hint.style.opacity = '1'; setTimeout(()=>{ hint.style.opacity = '0'; }, 3500);
+  updateTimerDisplay();
+  await showViewerPage();
+}
+function closeViewer(){ document.getElementById('viewer').style.display = 'none'; VW.ptrs.clear(); }
+async function viewerStep(d){
+  const n = VW.i + d;
+  if (n < 0 || n >= VW.pics.length) return;
+  VW.i = n; await showViewerPage();
+}
+async function showViewerPage(){
+  const img = document.getElementById('viewer-img');
+  const data = await picGet(VW.pics[VW.i]);
+  document.getElementById('viewer-page').textContent = `Page ${VW.i+1} of ${VW.pics.length}`;
+  document.getElementById('viewer-prev').style.visibility = VW.i>0 ? 'visible' : 'hidden';
+  document.getElementById('viewer-next').style.visibility = VW.i<VW.pics.length-1 ? 'visible' : 'hidden';
+  if (!data) return;
+  await new Promise(res => { img.onload = res; img.onerror = res; img.src = data; if (img.complete && img.naturalWidth) res(); });
+  VW.W = img.naturalWidth || 1; VW.H = img.naturalHeight || 1;
+  img.style.width = VW.W + 'px'; img.style.height = VW.H + 'px';
+  fitViewer();
+}
+function stageSize(){ const r = document.getElementById('viewer-stage').getBoundingClientRect(); return {w:r.width, h:r.height}; }
+// Start with the page filling the screen width (top of the page showing).
+function fitViewer(){
+  const {w,h} = stageSize();
+  VW.fitW = w / VW.W;
+  VW.fitAll = Math.min(w / VW.W, h / VW.H);
+  VW.s = VW.fitW; VW.x = 0; VW.y = 0;
+  clampViewer(); drawViewer();
+}
+function clampViewer(){
+  const {w,h} = stageSize();
+  const minS = VW.fitAll * 0.9, maxS = VW.fitW * 6;
+  VW.s = Math.min(maxS, Math.max(minS, VW.s));
+  const cw = VW.W*VW.s, ch = VW.H*VW.s;
+  VW.x = cw <= w ? (w-cw)/2 : Math.min(0, Math.max(w-cw, VW.x));
+  VW.y = ch <= h ? (h-ch)/2 : Math.min(0, Math.max(h-ch, VW.y));
+}
+function drawViewer(){
+  if (VW.raf) return;
+  VW.raf = requestAnimationFrame(()=>{
+    VW.raf = 0;
+    document.getElementById('viewer-img').style.transform = `translate(${VW.x}px,${VW.y}px) scale(${VW.s})`;
+  });
+}
+function zoomAt(px, py, newS){
+  const cx = (px - VW.x) / VW.s, cy = (py - VW.y) / VW.s;   // page point under the finger
+  VW.s = newS; VW.x = px - cx*VW.s; VW.y = py - cy*VW.s;
+  clampViewer(); drawViewer();
+}
+(function setupViewerGestures(){
+  const stage = document.getElementById('viewer-stage');
+  const local = e => { const r = stage.getBoundingClientRect(); return {x:e.clientX-r.left, y:e.clientY-r.top}; };
+  const pts = () => [...VW.ptrs.values()];
+  const startPinch = () => {
+    const [a,b] = pts();
+    VW.pinch = { d: Math.hypot(a.x-b.x, a.y-b.y) || 1, mx:(a.x+b.x)/2, my:(a.y+b.y)/2, s:VW.s, x:VW.x, y:VW.y };
+    VW.drag = null;
+  };
+  stage.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    try { stage.setPointerCapture(e.pointerId); } catch(_){}
+    const p = local(e);
+    VW.ptrs.set(e.pointerId, p);
+    if (VW.ptrs.size === 2) startPinch();
+    else if (VW.ptrs.size === 1) VW.drag = { sx:p.x, sy:p.y, lx:p.x, ly:p.y, t:Date.now(), moved:false, s0:VW.s };
+  });
+  stage.addEventListener('pointermove', e => {
+    if (!VW.ptrs.has(e.pointerId)) return;
+    e.preventDefault();
+    const p = local(e);
+    VW.ptrs.set(e.pointerId, p);
+    if (VW.ptrs.size >= 2 && VW.pinch) {
+      const [a,b] = pts();
+      const d = Math.hypot(a.x-b.x, a.y-b.y) || 1, mx = (a.x+b.x)/2, my = (a.y+b.y)/2;
+      const P = VW.pinch;
+      const cx = (P.mx - P.x)/P.s, cy = (P.my - P.y)/P.s;
+      VW.s = P.s * d / P.d;
+      VW.x = mx - cx*VW.s; VW.y = my - cy*VW.s;
+      clampViewer(); drawViewer();
+    } else if (VW.drag) {
+      const D = VW.drag;
+      if (Math.hypot(p.x-D.sx, p.y-D.sy) > 8) D.moved = true;
+      VW.x += p.x - D.lx; VW.y += p.y - D.ly;
+      D.lx = p.x; D.ly = p.y;
+      clampViewer(); drawViewer();
+    }
+  });
+  const end = e => {
+    if (!VW.ptrs.has(e.pointerId)) return;
+    const p = local(e);
+    VW.ptrs.delete(e.pointerId);
+    if (VW.pinch) {
+      if (VW.ptrs.size < 2) VW.pinch = null;
+      if (VW.ptrs.size === 1) { const q = pts()[0]; VW.drag = { sx:q.x, sy:q.y, lx:q.x, ly:q.y, t:0, moved:true, s0:VW.s }; }
+      return;
+    }
+    const D = VW.drag; VW.drag = null;
+    if (!D) return;
+    const dx = p.x - D.sx, dy = p.y - D.sy;
+    // Swipe left/right for the next page when the page isn't zoomed in.
+    if (D.moved && D.s0 <= VW.fitW*1.05 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)*1.5 && Date.now()-D.t < 700) {
+      viewerStep(dx < 0 ? 1 : -1); return;
+    }
+    if (D.moved || Date.now()-D.t > 400) return;
+    // Taps: double-tap zooms in/out; single tap shows/hides the buttons.
+    const now = Date.now();
+    if (now - VW.lastTap < 320 && Math.hypot(p.x-VW.lastTapX, p.y-VW.lastTapY) < 40) {
+      clearTimeout(VW.tapTimer); VW.lastTap = 0;
+      if (VW.s > VW.fitW*1.15) { VW.s = VW.fitW; VW.x = 0; clampViewer(); drawViewer(); }
+      else zoomAt(p.x, p.y, VW.fitW*2.5);
+      return;
+    }
+    VW.lastTap = now; VW.lastTapX = p.x; VW.lastTapY = p.y;
+    clearTimeout(VW.tapTimer);
+    VW.tapTimer = setTimeout(()=> document.getElementById('viewer').classList.toggle('chrome-off'), 330);
+  };
+  stage.addEventListener('pointerup', end);
+  stage.addEventListener('pointercancel', end);
+  // Mac trackpad: pinch zooms, two-finger scroll moves the page.
+  stage.addEventListener('wheel', e => {
+    e.preventDefault();
+    const p = local(e);
+    if (e.ctrlKey) zoomAt(p.x, p.y, VW.s * Math.exp(-e.deltaY*0.01));
+    else { VW.x -= e.deltaX; VW.y -= e.deltaY; clampViewer(); drawViewer(); }
+  }, {passive:false});
+  // Stop iPhone/iPad Safari from zooming the whole app instead of the picture.
+  ['gesturestart','gesturechange','gestureend'].forEach(t =>
+    document.getElementById('viewer').addEventListener(t, e => e.preventDefault()));
+  window.addEventListener('resize', () => { if (document.getElementById('viewer').style.display !== 'none') fitViewer(); });
+  document.addEventListener('keydown', e => {
+    if (document.getElementById('viewer').style.display === 'none') return;
+    if (e.key === 'Escape') closeViewer();
+    else if (e.key === 'ArrowRight') viewerStep(1);
+    else if (e.key === 'ArrowLeft') viewerStep(-1);
+  });
+})();
 
 // ── WAKE LOCK (keeps screen on during practice) ───────────
 // A small visible looping video (iOS only keeps the screen on for video
